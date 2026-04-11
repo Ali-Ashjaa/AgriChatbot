@@ -39,7 +39,7 @@ function App() {
   const [imagePreview, setImagePreview] = useState(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
-  const [weatherData] = useState({
+  const [weatherData, setWeatherData] = useState({
     location: 'Delhi, India',
     temperature: 28,
     humidity: 65,
@@ -48,7 +48,7 @@ function App() {
     condition: 'Partly Cloudy'
   });
 
-  const [marketPrices] = useState([
+  const [marketPrices, setMarketPrices] = useState([
     { crop: 'Wheat', price: 2150, change: 2.5, market: 'Delhi Mandi' },
     { crop: 'Rice', price: 3200, change: -1.2, market: 'Punjab Mandi' },
     { crop: 'Sugarcane', price: 350, change: 1.8, market: 'UP Mandi' },
@@ -90,266 +90,39 @@ function App() {
     setNewMessage('');
     setIsTyping(true);
 
-    // Simulate bot response
-    setTimeout(() => {
-      const botResponse = getBotResponse(message);
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, language })
+      });
+      const data = await res.json();
       const botMessage = {
         id: (Date.now() + 1).toString(),
-        text: botResponse,
+        text: data.response,
+        sender: 'bot',
+        timestamp: new Date(),
+        suggestions: data.suggestions,
+        recommended_pesticides: data.recommended_pesticides,
+      };
+      setMessages(prev => [...prev, botMessage]);
+    } catch (err) {
+      // Fallback: use old local response if backend is down
+      const botMessage = {
+        id: (Date.now() + 1).toString(),
+        text: language === 'en'
+          ? 'Sorry, I could not connect to the server. Please make sure the backend is running (python -m uvicorn server.main:app --port 8000).'
+          : 'क्षमा करें, सर्वर से कनेक्ट नहीं हो सका। कृपया सुनिश्चित करें कि बैकएंड चल रहा है।',
         sender: 'bot',
         timestamp: new Date()
       };
       setMessages(prev => [...prev, botMessage]);
+    } finally {
       setIsTyping(false);
-    }, 1500);
+    }
   };
 
-  const getBotResponse = (userMessage) => {
-    const lowerMessage = userMessage.toLowerCase();
-    
-    // Enhanced response system with context analysis
-    const analyzeQuery = (message) => {
-      const words = message.split(' ');
-      const context = {
-        crops: [],
-        topics: [],
-        actions: [],
-        problems: [],
-        timeframe: null,
-        location: null
-      };
-      
-      // Crop detection
-      const cropKeywords = {
-        wheat: ['wheat', 'गेहूं', 'gehun'],
-        rice: ['rice', 'चावल', 'chawal', 'धान', 'dhan'],
-        sugarcane: ['sugarcane', 'गन्ना', 'ganna'],
-        cotton: ['cotton', 'कपास', 'kapas'],
-        maize: ['maize', 'corn', 'मक्का', 'makka'],
-        tomato: ['tomato', 'टमाटर', 'tamatar'],
-        potato: ['potato', 'आलू', 'aloo'],
-        onion: ['onion', 'प्याज', 'pyaz']
-      };
-      
-      // Topic detection
-      const topicKeywords = {
-        planting: ['plant', 'sow', 'seed', 'बुवाई', 'बोना', 'लगाना'],
-        fertilizer: ['fertilizer', 'nutrient', 'उर्वरक', 'खाद', 'manure'],
-        irrigation: ['water', 'irrigation', 'पानी', 'सिंचाई'],
-        pest: ['pest', 'insect', 'bug', 'कीट', 'कीड़े'],
-        disease: ['disease', 'infection', 'रोग', 'बीमारी'],
-        harvest: ['harvest', 'crop', 'कटाई', 'फसल'],
-        soil: ['soil', 'land', 'मिट्टी', 'भूमि'],
-        weather: ['weather', 'rain', 'temperature', 'मौसम', 'बारिश'],
-        market: ['price', 'sell', 'market', 'कीमत', 'बेचना', 'मंडी']
-      };
-      
-      // Problem detection
-      const problemKeywords = {
-        yellowing: ['yellow', 'yellowing', 'पीला', 'पीलापन'],
-        wilting: ['wilt', 'wilting', 'मुरझाना', 'सूखना'],
-        spots: ['spot', 'spots', 'धब्बे', 'दाग'],
-        growth: ['slow', 'poor', 'growth', 'धीमी', 'वृद्धि'],
-        yield: ['low', 'yield', 'production', 'कम', 'उत्पादन']
-      };
-      
-      // Time detection
-      const timeKeywords = {
-        now: ['now', 'currently', 'अभी', 'वर्तमान'],
-        season: ['season', 'मौसम', 'समय'],
-        month: ['january', 'february', 'march', 'april', 'may', 'june', 
-               'july', 'august', 'september', 'october', 'november', 'december',
-               'जनवरी', 'फरवरी', 'मार्च', 'अप्रैल', 'मई', 'जून',
-               'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर']
-      };
-      
-      // Analyze message for context
-      Object.entries(cropKeywords).forEach(([crop, keywords]) => {
-        if (keywords.some(keyword => message.includes(keyword))) {
-          context.crops.push(crop);
-        }
-      });
-      
-      Object.entries(topicKeywords).forEach(([topic, keywords]) => {
-        if (keywords.some(keyword => message.includes(keyword))) {
-          context.topics.push(topic);
-        }
-      });
-      
-      Object.entries(problemKeywords).forEach(([problem, keywords]) => {
-        if (keywords.some(keyword => message.includes(keyword))) {
-          context.problems.push(problem);
-        }
-      });
-      
-      return context;
-    };
-    
-    const generatePersonalizedResponse = (context, originalMessage) => {
-      const { crops, topics, problems } = context;
-      
-      // Generate crop-specific responses
-      if (crops.length > 0 && topics.length > 0) {
-        const crop = crops[0];
-        const topic = topics[0];
-        
-        const cropAdvice = {
-          wheat: {
-            planting: language === 'en' 
-              ? 'For wheat planting: Use certified seeds, plant in October-November, maintain 20-25cm row spacing, and ensure proper seed depth of 3-5cm. Apply 120kg DAP and 60kg Urea per hectare at sowing.'
-              : 'गेहूं की बुवाई के लिए: प्रमाणित बीज का उपयोग करें, अक्टूबर-नवंबर में बुवाई करें, 20-25 सेमी पंक्ति अंतराल रखें, और 3-5 सेमी बीज की गहराई सुनिश्चित करें। बुवाई के समय 120 किग्रा DAP और 60 किग्रा यूरिया प्रति हेक्टेयर डालें।',
-            fertilizer: language === 'en'
-              ? 'Wheat fertilizer schedule: At sowing - 120kg DAP + 60kg Urea. After 20-25 days - 60kg Urea. At flowering - 40kg Urea. Also apply 20kg Zinc Sulphate if soil is deficient.'
-              : 'गेहूं उर्वरक कार्यक्रम: बुवाई के समय - 120 किग्रा DAP + 60 किग्रा यूरिया। 20-25 दिन बाद - 60 किग्रा यूरिया। फूल आने पर - 40 किग्रा यूरिया। मिट्टी में कमी हो तो 20 किग्रा जिंक सल्फेट भी डालें।',
-            irrigation: language === 'en'
-              ? 'Wheat irrigation: First irrigation 20-25 days after sowing, second at tillering (40-45 days), third at jointing (60-65 days), fourth at flowering (80-85 days), and fifth at grain filling (100-105 days).'
-              : 'गेहूं की सिंचाई: पहली सिंचाई बुवाई के 20-25 दिन बाद, दूसरी कल्ले निकलने पर (40-45 दिन), तीसरी गांठ बनने पर (60-65 दिन), चौथी फूल आने पर (80-85 दिन), और पांचवीं दाना भरने पर (100-105 दिन)।',
-            disease: language === 'en'
-              ? 'Common wheat diseases: Rust (apply Propiconazole), Bunt (seed treatment with Vitavax), Powdery Mildew (spray Sulfur). Ensure proper field sanitation and crop rotation.'
-              : 'गेहूं के सामान्य रोग: रतुआ (प्रोपिकोनाजोल का छिड़काव), कंडुआ (वाइटावैक्स से बीज उपचार), चूर्णिल आसिता (सल्फर का छिड़काव)। उचित खेत की सफाई और फसल चक्र सुनिश्चित करें।'
-          },
-          rice: {
-            planting: language === 'en'
-              ? 'Rice planting: Prepare nursery in May, transplant in June-July when seedlings are 25-30 days old. Maintain 2-3 seedlings per hill with 20x15cm spacing. Keep 2-5cm water level.'
-              : 'चावल की रोपाई: मई में नर्सरी तैयार करें, जून-जुलाई में 25-30 दिन पुराने पौधे रोपें। 20x15 सेमी अंतराल पर प्रति गड्ढे में 2-3 पौधे रोपें। 2-5 सेमी पानी का स्तर बनाए रखें।',
-            fertilizer: language === 'en'
-              ? 'Rice fertilizer: Apply 60kg N, 30kg P2O5, 30kg K2O per hectare. Split nitrogen: 1/2 at transplanting, 1/4 at tillering, 1/4 at panicle initiation. Apply zinc if deficient.'
-              : 'चावल उर्वरक: 60 किग्रा नाइट्रोजन, 30 किग्रा फास्फोरस, 30 किग्रा पोटाश प्रति हेक्टेयर। नाइट्रोजन को बांटें: आधा रोपाई के समय, चौथाई कल्ले निकलने पर, चौथाई बाली निकलने पर। कमी हो तो जिंक डालें।',
-            irrigation: language === 'en'
-              ? 'Rice irrigation: Maintain 2-5cm standing water throughout growing season. Drain field 10 days before harvest. Use alternate wetting and drying to save water.'
-              : 'चावल की सिंचाई: पूरे बढ़ने के मौसम में 2-5 सेमी खड़ा पानी बनाए रखें। कटाई से 10 दिन पहले खेत को सुखाएं। पानी बचाने के लिए बारी-बारी से गीला और सूखा करें।',
-            disease: language === 'en'
-              ? 'Rice diseases: Blast (spray Tricyclazole), Bacterial Blight (use resistant varieties), Sheath Blight (apply Validamycin). Maintain proper plant spacing for air circulation.'
-              : 'चावल के रोग: ब्लास्ट (ट्राइसाइक्लाजोल का छिड़काव), जीवाणु झुलसा (प्रतिरोधी किस्में उगाएं), शीथ ब्लाइट (वैलिडामाइसिन डालें)। हवा के संचार के लिए उचित पौधे की दूरी रखें।'
-          },
-          tomato: {
-            planting: language === 'en'
-              ? 'Tomato planting: Start seeds in nursery, transplant after 4-5 weeks. Plant spacing 60x45cm. Provide support stakes. Plant in well-drained, fertile soil with pH 6.0-7.0.'
-              : 'टमाटर की रोपाई: नर्सरी में बीज बोएं, 4-5 सप्ताह बाद रोपाई करें। 60x45 सेमी अंतराल रखें। सहारे की छड़ी लगाएं। अच्छी जल निकासी वाली उपजाऊ मिट्टी में 6.0-7.0 pH पर लगाएं।',
-            fertilizer: language === 'en'
-              ? 'Tomato fertilizer: Apply 150kg N, 100kg P2O5, 100kg K2O per hectare. Weekly liquid fertilizer during fruiting. Add calcium to prevent blossom end rot.'
-              : 'टमाटर उर्वरक: 150 किग्रा नाइट्रोजन, 100 किग्रा फास्फोरस, 100 किग्रा पोटाश प्रति हेक्टेयर। फल लगने के दौरान साप्ताहिक तरल उर्वरक। फूल सड़न रोकने के लिए कैल्शियम डालें।',
-            disease: language === 'en'
-              ? 'Tomato diseases: Early Blight (spray Mancozeb), Late Blight (use Metalaxyl), Wilt (soil treatment with Trichoderma). Ensure good air circulation and avoid overhead watering.'
-              : 'टमाटर के रोग: अर्ली ब्लाइट (मैंकोजेब का छिड़काव), लेट ब्लाइट (मेटालैक्सिल का उपयोग), मुरझाना (ट्राइकोडर्मा से मिट्टी का उपचार)। अच्छा हवा संचार सुनिश्चित करें और ऊपर से पानी देने से बचें।'
-          }
-        };
-        
-        if (cropAdvice[crop] && cropAdvice[crop][topic]) {
-          return cropAdvice[crop][topic];
-        }
-      }
-      
-      // Handle problem-specific queries
-      if (problems.length > 0 && crops.length > 0) {
-        const problem = problems[0];
-        const crop = crops[0];
-        
-        const problemSolutions = {
-          yellowing: language === 'en'
-            ? `Yellow leaves in ${crop} can indicate: 1) Nitrogen deficiency - apply urea, 2) Overwatering - improve drainage, 3) Iron deficiency - apply iron chelate, 4) Natural aging of lower leaves. Check soil moisture and nutrient levels.`
-            : `${crop} में पीली पत्तियां हो सकती हैं: 1) नाइट्रोजन की कमी - यूरिया डालें, 2) अधिक पानी - जल निकासी सुधारें, 3) आयरन की कमी - आयरन चिलेट डालें, 4) निचली पत्तियों का प्राकृतिक बुढ़ापा। मिट्टी की नमी और पोषक तत्वों की जांच करें।`,
-          wilting: language === 'en'
-            ? `Wilting in ${crop} may be due to: 1) Water stress - check irrigation, 2) Root rot - improve drainage, 3) Bacterial wilt - use resistant varieties, 4) Pest damage - inspect for insects. Immediate action needed.`
-            : `${crop} में मुरझाना हो सकता है: 1) पानी की कमी - सिंचाई की जांच करें, 2) जड़ सड़न - जल निकासी सुधारें, 3) जीवाणु मुरझाना - प्रतिरोधी किस्में उगाएं, 4) कीट नुकसान - कीड़ों की जांच करें। तत्काल कार्रवाई आवश्यक।`,
-          spots: language === 'en'
-            ? `Leaf spots on ${crop} suggest fungal disease. Treatment: 1) Remove affected leaves, 2) Spray copper fungicide, 3) Improve air circulation, 4) Avoid overhead watering, 5) Apply preventive fungicide spray.`
-            : `${crop} पर पत्ती के धब्बे फंगल रोग का संकेत हैं। उपचार: 1) प्रभावित पत्तियां हटाएं, 2) कॉपर फंगीसाइड का छिड़काव करें, 3) हवा का संचार सुधारें, 4) ऊपर से पानी देने से बचें, 5) रोकथाम के लिए फंगीसाइड का छिड़काव करें।`
-        };
-        
-        if (problemSolutions[problem]) {
-          return problemSolutions[problem];
-        }
-      }
-      
-      // Handle general farming questions
-      if (topics.includes('soil')) {
-        return language === 'en'
-          ? 'Soil health is crucial for good crops. Key practices: 1) Test soil pH and nutrients annually, 2) Add organic matter like compost, 3) Practice crop rotation, 4) Avoid over-tillage, 5) Use cover crops, 6) Maintain proper drainage. Healthy soil = healthy crops!'
-          : 'अच्छी फसल के लिए मिट्टी का स्वास्थ्य महत्वपूर्ण है। मुख्य तरीके: 1) वार्षिक मिट्टी pH और पोषक तत्वों की जांच, 2) कंपोस्ट जैसे जैविक पदार्थ डालें, 3) फसल चक्र अपनाएं, 4) अधिक जुताई से बचें, 5) आवरण फसलें उगाएं, 6) उचित जल निकासी बनाए रखें। स्वस्थ मिट्टी = स्वस्थ फसल!';
-      }
-      
-      if (topics.includes('pest')) {
-        return language === 'en'
-          ? 'Integrated Pest Management (IPM) approach: 1) Monitor fields regularly, 2) Use beneficial insects, 3) Crop rotation and resistant varieties, 4) Biological controls first, 5) Chemical pesticides as last resort, 6) Follow safety guidelines. Prevention is better than cure!'
-          : 'एकीकृत कीट प्रबंधन (IPM) दृष्टिकोण: 1) नियमित रूप से खेतों की निगरानी करें, 2) लाभकारी कीड़ों का उपयोग करें, 3) फसल चक्र और प्रतिरोधी किस्में, 4) पहले जैविक नियंत्रण, 5) रासायनिक कीटनाशक अंतिम उपाय के रूप में, 6) सुरक्षा दिशानिर्देशों का पालन करें। रोकथाम इलाज से बेहतर है!';
-      }
-      
-      return null;
-    };
-    
-    // Analyze the user's query
-    const context = analyzeQuery(lowerMessage);
-    const personalizedResponse = generatePersonalizedResponse(context, lowerMessage);
-    
-    if (personalizedResponse) {
-      return personalizedResponse;
-    }
-    
-    if (language === 'hi') {
-      if (lowerMessage.includes('मौसम') || lowerMessage.includes('weather')) {
-        return `दिल्ली में आज का मौसम: ${weatherData.temperature}°C, ${weatherData.condition}। आर्द्रता ${weatherData.humidity}% है।`;
-      }
-      if (lowerMessage.includes('कीमत') || lowerMessage.includes('मंडी') || lowerMessage.includes('price')) {
-        return 'आज की मंडी की कीमतें: गेहूं ₹2150/क्विंटल, चावल ₹3200/क्विंटल। अधिक जानकारी के लिए मार्केट सेक्शन देखें।';
-      }
-      if (lowerMessage.includes('गेहूं') || lowerMessage.includes('wheat')) {
-        return 'गेहूं रबी की फसल है। बुवाई अक्टूबर-दिसंबर में और कटाई मार्च-अप्रैल में करें। उचित बीज उपचार और संतुलित उर्वरक का प्रयोग करें।';
-      }
-      if (lowerMessage.includes('चावल') || lowerMessage.includes('rice')) {
-        return 'चावल खरीफ की फसल है। बुवाई जून-जुलाई में और कटाई अक्टूबर-नवंबर में करें। 2-5 सेमी पानी का स्तर बनाए रखें और प्रमाणित बीजों का उपयोग करें।';
-      }
-      if (lowerMessage.includes('रोग') || lowerMessage.includes('बीमारी') || lowerMessage.includes('disease')) {
-        return 'रोग की पहचान के लिए, कृपया रोग पहचान सुविधा का उपयोग करके प्रभावित पौधे की तस्वीर अपलोड करें। मैं सामान्य रोगों की पहचान करने और उपचार सुझाने में मदद कर सकता हूं।';
-      }
-      if (lowerMessage.includes('उर्वरक') || lowerMessage.includes('खाद')) {
-        return 'संतुलित उर्वरक का प्रयोग करें। नाइट्रोजन, फास्फोरस और पोटाश का सही अनुपात महत्वपूर्ण है। मिट्टी की जांच कराकर उर्वरक की मात्रा तय करें।';
-      }
-      if (lowerMessage.includes('पानी') || lowerMessage.includes('सिंचाई')) {
-        return 'सिंचाई का समय और मात्रा फसल के अनुसार तय करें। ड्रिप सिंचाई से पानी की बचत होती है। सुबह या शाम के समय सिंचाई करना बेहतर होता है।';
-      }
-      return 'मैं आपकी मदद करने के लिए यहाँ हूँ। आप मुझसे फसल, मौसम, मंडी की कीमतें और कृषि तकनीकों के बारे में पूछ सकते हैं।';
-    }
-
-    if (lowerMessage.includes('weather')) {
-      return `Today's weather in ${weatherData.location}: ${weatherData.temperature}°C, ${weatherData.condition}. Humidity is ${weatherData.humidity}%.`;
-    }
-    if (lowerMessage.includes('price') || lowerMessage.includes('market')) {
-      return 'Current market prices: Wheat ₹2150/quintal, Rice ₹3200/quintal. Check the Market section for more details.';
-    }
-    if (lowerMessage.includes('wheat')) {
-      return 'Wheat is a Rabi crop. Sow during October-December and harvest in March-April. Ensure proper seed treatment and use balanced fertilizers.';
-    }
-    if (lowerMessage.includes('rice')) {
-      return 'Rice is a Kharif crop. Sow during June-July and harvest in October-November. Maintain 2-5cm water level and use certified seeds.';
-    }
-    if (lowerMessage.includes('disease') || lowerMessage.includes('pest')) {
-      return 'For disease identification, please use the Disease Detection feature to upload an image of the affected plant. I can help identify common diseases and suggest treatments.';
-    }
-    if (lowerMessage.includes('fertilizer') || lowerMessage.includes('nutrient')) {
-      return 'Use balanced fertilizers with proper NPK ratio. Conduct soil testing to determine exact nutrient requirements. Organic fertilizers like compost and vermicompost are also beneficial.';
-    }
-    if (lowerMessage.includes('irrigation') || lowerMessage.includes('water')) {
-      return 'Proper irrigation timing is crucial. Use drip irrigation for water conservation. Water early morning or evening to reduce evaporation. Monitor soil moisture levels regularly.';
-    }
-    if (lowerMessage.includes('pest') || lowerMessage.includes('insect')) {
-      return 'Integrated Pest Management (IPM) is recommended. Use biological controls, crop rotation, and resistant varieties. Apply pesticides only when necessary and follow safety guidelines.';
-    }
-    if (lowerMessage.includes('soil') || lowerMessage.includes('land')) {
-      return 'Maintain soil health through organic matter addition, proper drainage, and crop rotation. Regular soil testing helps determine pH and nutrient levels for optimal crop growth.';
-    }
-    if (lowerMessage.includes('seed') || lowerMessage.includes('variety')) {
-      return 'Use certified seeds from reliable sources. Choose varieties suitable for your region and climate. Proper seed treatment prevents diseases and improves germination rates.';
-    }
-    if (lowerMessage.includes('hello') || lowerMessage.includes('hi') || lowerMessage.includes('hey')) {
-      return 'Hello! Welcome to AgriAssist AI. I\'m here to help you with all your farming questions. You can ask me about crops, weather, diseases, market prices, and farming techniques.';
-    }
-    if (lowerMessage.includes('help') || lowerMessage.includes('what can you do')) {
-      return 'I can help you with: 🌾 Crop advice and best practices, 🌤️ Weather information, 💰 Market prices, 🔍 Disease identification, 💧 Irrigation guidance, 🌱 Fertilizer recommendations, and much more!';
-    }
-
-    return 'I\'m here to help you with farming advice. You can ask me about crops, weather, market prices, and agricultural techniques. Feel free to ask anything!';
-  };
+  // getBotResponse removed — now handled by /api/chat backend
 
   const handleImageUpload = (event) => {
     const file = event.target.files?.[0];
@@ -368,31 +141,56 @@ function App() {
 
     setIsAnalyzing(true);
 
-    // Simulate disease detection
-    setTimeout(() => {
-      const diseases = [
-        { disease: 'Leaf Blight', confidence: 87, treatment: 'Apply copper-based fungicide. Ensure proper drainage and avoid overhead watering.' },
-        { disease: 'Powdery Mildew', confidence: 92, treatment: 'Use sulfur-based fungicide. Improve air circulation and reduce humidity.' },
-        { disease: 'Rust Disease', confidence: 78, treatment: 'Apply systemic fungicide. Remove affected leaves and ensure proper spacing.' }
-      ];
+    try {
+      const formData = new FormData();
+      formData.append('image', selectedImage);
+      formData.append('language', language);
 
-      const result = diseases[Math.floor(Math.random() * diseases.length)];
-      
+      const res = await fetch('/api/disease/detect', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (data.predictions && data.predictions.length > 0) {
+        const pred = data.predictions[0];
+        const diseaseName = language === 'hi' ? pred.disease_name_display : pred.disease_name;
+        const treatmentText = language === 'hi' ? pred.treatment_display : pred.treatment_display;
+        const pestRecs = (pred.pesticides || []).map(p => `${p.name} (${p.brands?.join(', ')}) — ${p.dosage}`).join('\n  • ');
+
+        const result = {
+          disease: diseaseName,
+          confidence: pred.confidence,
+          treatment: treatmentText + (pestRecs ? `\n\n💊 ${language === 'hi' ? 'अनुशंसित दवाएं' : 'Recommended pesticides'}:\n  • ${pestRecs}` : ''),
+        };
+
+        const message = {
+          id: Date.now().toString(),
+          text: `${language === 'hi' ? 'रोग पहचाना गया' : 'Disease detected'}: ${result.disease} (${result.confidence}% ${language === 'hi' ? 'विश्वसनीयता' : 'confidence'})`,
+          sender: 'bot',
+          timestamp: new Date(),
+          type: 'disease-result',
+          imageUrl: imagePreview,
+          diseaseResult: result,
+        };
+
+        setMessages(prev => [...prev, message]);
+      }
+    } catch (err) {
       const message = {
         id: Date.now().toString(),
-        text: `Disease detected: ${result.disease} (${result.confidence}% confidence)`,
+        text: language === 'en'
+          ? 'Could not connect to disease detection server. Please ensure the backend is running.'
+          : 'रोग पहचान सर्वर से कनेक्ट नहीं हो सका। कृपया बैकएंड चल रहा है सुनिश्चित करें।',
         sender: 'bot',
         timestamp: new Date(),
-        type: 'disease-result',
-        imageUrl: imagePreview,
-        diseaseResult: result
       };
-
       setMessages(prev => [...prev, message]);
+    } finally {
       setIsAnalyzing(false);
       setSelectedImage(null);
       setImagePreview(null);
-    }, 3000);
+    }
   };
 
   useEffect(() => {
@@ -403,6 +201,40 @@ function App() {
       sender: 'bot',
       timestamp: new Date()
     }]);
+  }, [language]);
+
+  // Fetch weather data from backend
+  useEffect(() => {
+    fetch(`/api/weather?language=${language}`)
+      .then(res => res.json())
+      .then(data => {
+        setWeatherData({
+          location: data.location || 'Delhi, India',
+          temperature: data.temperature || 28,
+          humidity: data.humidity || 65,
+          windSpeed: data.wind_speed || 12,
+          visibility: data.visibility || 8,
+          condition: data.condition || 'Partly Cloudy',
+        });
+      })
+      .catch(() => {});
+  }, [language]);
+
+  // Fetch market prices from backend
+  useEffect(() => {
+    fetch(`/api/market/prices?language=${language}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.prices) {
+          setMarketPrices(data.prices.slice(0, 6).map(p => ({
+            crop: p.crop,
+            price: p.modal_price,
+            change: p.change_pct,
+            market: p.market,
+          })));
+        }
+      })
+      .catch(() => {});
   }, [language]);
 
   return (
